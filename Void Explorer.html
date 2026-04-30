@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Void Explorer | Gytillaz&CO.</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', Courier, monospace; }
+        #ui { position: absolute; top: 20px; left: 20px; color: #cc00ff; font-size: 20px; pointer-events: none; }
+        #back { position: absolute; top: 20px; right: 20px; color: #fff; text-decoration: none; border: 1px solid #fff; padding: 5px 15px; border-radius: 20px; }
+    </style>
+</head>
+<body>
+    <div id="ui">Energy: <span id="energy">100</span>%<br>Crystals: <span id="gems">0</span></div>
+    <a href="index.html" id="back">ZURÜCK</a>
+    <canvas id="game"></canvas>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    
+    let ship = { x: 0, y: 0, vx: 0, vy: 0, angle: 0 };
+    let gems = 0, energy = 100;
+    let stars = [], objects = [];
+
+    // Init Stars
+    for(let i=0; i<100; i++) stars.push({x: Math.random()*2000, y: Math.random()*2000, s: Math.random()*2});
+
+    function spawn() {
+        if(Math.random() < 0.05) {
+            objects.push({
+                x: ship.x + (Math.random()-0.5)*1500,
+                y: ship.y + (Math.random()-0.5)*1500,
+                type: Math.random() > 0.3 ? 'asteroid' : 'gem',
+                r: 10 + Math.random()*20
+            });
+        }
+    }
+
+    const keys = {};
+    window.onkeydown = (e) => keys[e.code] = true;
+    window.onkeyup = (e) => keys[e.code] = false;
+
+    function update() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        if(keys['KeyW']) {
+            ship.vx += Math.cos(ship.angle) * 0.2;
+            ship.vy += Math.sin(ship.angle) * 0.2;
+            energy -= 0.05;
+        }
+        if(keys['KeyA']) ship.angle -= 0.05;
+        if(keys['KeyD']) ship.angle += 0.05;
+
+        ship.x += ship.vx; ship.y += ship.vy;
+        ship.vx *= 0.98; ship.vy *= 0.98;
+
+        spawn();
+
+        objects.forEach((obj, i) => {
+            let d = Math.hypot(ship.x - obj.x, ship.y - obj.y);
+            if(d < obj.r + 15) {
+                if(obj.type === 'gem') { gems++; objects.splice(i,1); energy = Math.min(100, energy+10); }
+                else { energy -= 1; ship.vx *= -0.5; ship.vy *= -0.5; }
+            }
+        });
+
+        document.getElementById('energy').innerText = Math.floor(energy);
+        document.getElementById('gems').innerText = gems;
+        if(energy <= 0) location.reload();
+    }
+
+    function draw() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.translate(canvas.width/2 - ship.x, canvas.height/2 - ship.y);
+
+        // Stars
+        ctx.fillStyle = "#fff";
+        stars.forEach(s => ctx.fillRect(s.x, s.y, s.s, s.s));
+
+        // Objects
+        objects.forEach(obj => {
+            ctx.shadowBlur = 10;
+            if(obj.type === 'gem') { ctx.fillStyle = '#cc00ff'; ctx.shadowColor = '#cc00ff'; }
+            else { ctx.fillStyle = '#444'; ctx.shadowColor = '#000'; }
+            ctx.beginPath(); ctx.arc(obj.x, obj.y, obj.r, 0, 6.28); ctx.fill();
+        });
+
+        // Ship
+        ctx.restore();
+        ctx.save();
+        ctx.translate(canvas.width/2, canvas.height/2);
+        ctx.rotate(ship.angle);
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 15; ctx.shadowColor = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(15, 0); ctx.lineTo(-10, -10); ctx.lineTo(-10, 10);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+    loop();
+</script>
+</body>
+</html>

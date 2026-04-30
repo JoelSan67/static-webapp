@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drift Pro: Apex Legends - Real Physics Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,700;1,700&display=swap');
+
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; color: #fff; font-family: 'Chakra Petch', sans-serif; overflow: hidden; user-select: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #ui-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+        
+        #hud { display: none; padding: 30px; justify-content: space-between; align-items: flex-end; height: calc(100% - 60px); }
+        .hud-panel { background: rgba(0,0,0,0.7); padding: 20px 30px; border-radius: 12px; border: 2px solid #333; backdrop-filter: blur(5px); display: flex; flex-direction: column; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); pointer-events: auto; }
+        
+        .speed { font-size: 4rem; text-shadow: 0 0 15px rgba(255,255,255,0.5); line-height: 1; margin-bottom: 5px; }
+        .gear-box { font-size: 3rem; color: #ff0055; text-shadow: 0 0 10px #ff0055; border: 4px solid #ff0055; border-radius: 8px; width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; background: rgba(255,0,85,0.1); transition: transform 0.1s; }
+        .score { font-size: 2.5rem; color: #ffaa00; text-shadow: 0 0 10px #ffaa00; margin-top: 10px; }
+        .lap { font-size: 2.5rem; color: #0ff; text-shadow: 0 0 10px #0ff; }
+
+        #help { position: absolute; top: 30px; left: 30px; font-size: 1.1rem; color: #ddd; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 8px; border-left: 5px solid #0ff; line-height: 1.6; }
+
+        #minimap-container { position: absolute; top: 240px; left: 30px; display: none; background: rgba(0,0,0,0.6); padding: 10px; border-radius: 8px; border: 2px solid #333; backdrop-filter: blur(3px); }
+        #minimap { width: 200px; height: 200px; display: block; }
+
+        #pause-btn-container { position: absolute; top: 30px; right: 30px; display: none; pointer-events: auto; }
+
+        #menu { position: absolute; inset: 0; background: radial-gradient(circle, #1a1a2e 0%, #050505 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; z-index: 20; transition: opacity 0.3s; }
+        h1 { font-size: 6rem; text-shadow: 0 0 30px #0ff; margin-bottom: 30px; text-transform: uppercase; letter-spacing: 5px; text-align: center; line-height: 1.1; }
+
+        #pauseMenu { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.85); z-index: 30; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(10px); pointer-events: auto; }
+
+        .btn { background: rgba(0,0,0,0.8); border: 2px solid #fff; color: #fff; padding: 20px 50px; font-size: 1.8rem; margin: 10px; cursor: pointer; font-family: 'Chakra Petch', sans-serif; text-transform: uppercase; border-radius: 6px; transition: all 0.2s; width: 450px; font-weight: bold; }
+        .btn:hover { background: #fff; color: #000; transform: scale(1.05); }
+        .btn-m { border-color: #f00; box-shadow: 0 0 10px rgba(255,0,0,0.5); } .btn-m:hover { background: #f00; box-shadow: 0 0 30px #f00; }
+        .btn-t { border-color: #0ff; box-shadow: 0 0 10px rgba(0,255,255,0.5); } .btn-t:hover { background: #0ff; box-shadow: 0 0 30px #0ff; }
+        .btn-mt { border-color: #0f0; box-shadow: 0 0 10px rgba(0,255,0,0.5); } .btn-mt:hover { background: #0f0; box-shadow: 0 0 30px #0f0; }
+        .btn-index { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.5); margin-top: 40px; background: rgba(255,255,255,0.1); } .btn-index:hover { background: #fff; box-shadow: 0 0 30px #fff; }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div id="help" style="display: none;">
+            <b>W / S</b> - Gas / Bremse & Rückwärts<br>
+            <b>A / D</b> - Lenken<br>
+            <b style="color:#ffaa00">SPACE</b> - Handbremse (Drift)<br>
+            <b style="color:#ff0055">G</b> - Gang Hoch | <b style="color:#ff0055">F</b> - Gang Runter<br>
+            <b>P / ESC</b> - Pause | <b>C</b> - Zoom
+        </div>
+
+        <div id="minimap-container">
+            <canvas id="minimap" width="200" height="200"></canvas>
+        </div>
+
+        <div id="pause-btn-container">
+            <button class="btn" style="padding: 10px 20px; font-size: 1.2rem; width: auto; background: rgba(0,0,0,0.8);" onclick="game.pauseGame()">PAUSE</button>
+        </div>
+
+        <div id="hud">
+            <div class="hud-panel" style="align-items: flex-start;">
+                <div class="lap" id="lapDisplay">LAP 1</div>
+                <div class="score" id="driftScore">DRIFT: 0</div>
+            </div>
+            
+            <div class="hud-panel">
+                <div class="gear-box" id="gearDisplay">1</div>
+                <div class="speed" id="speedDisplay">0</div>
+                <div style="font-size: 1.2rem; color: #888;">KM/H</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="menu">
+        <h1>DRIFT PRO<br><span style="color:#0ff; font-size: 4rem;">MANUAL GEARS</span></h1>
+        <button class="btn btn-m" onclick="game.loadTrack('monaco')">TRACK 1: MONACO CIRCUIT</button>
+        <button class="btn btn-t" onclick="game.loadTrack('tokyo')">TRACK 2: TOKYO SATELLITE</button>
+        <button class="btn btn-mt" onclick="game.loadTrack('touge')">TRACK 3: TOUGE MOUNTAIN</button>
+        <button class="btn btn-index" onclick="window.location.href='Index.html'">ZURÜCK ZU INDEX.HTML</button>
+    </div>
+
+    <div id="pauseMenu">
+        <h1 style="font-size: 5rem; margin-bottom: 50px;">PAUSE</h1>
+        <button class="btn btn-t" onclick="game.resumeGame()">WEITER</button>
+        <button class="btn btn-m" onclick="game.quitToMenu()">ZURÜCK ZUM MENÜ</button>
+    </div>
+
+    <script>
+        // --- VECTOR UTILS ---
+        class Vec2 {
+            constructor(x=0, y=0) { this.x = x; this.y = y; }
+            add(v) { return new Vec2(this.x + v.x, this.y + v.y); }
+            sub(v) { return new Vec2(this.x - v.x, this.y - v.y); }
+            mult(n) { return new Vec2(this.x * n, this.y * n); }
+            mag() { return Math.hypot(this.x, this.y); }
+            lerp(v, t) { return new Vec2(this.x + (v.x - this.x) * t, this.y + (v.y - this.y) * t); }
+            normalize() { let m = this.mag(); return m === 0 ? new Vec2(0,0) : new Vec2(this.x/m, this.y/m); }
+        }
+
+        // --- MAP GENERATION & DECORATIONS ---
+        function drawSpline(ctx, points, isClosed = true) {
+            ctx.beginPath();
+            let xc0 = (points[0].x + points[points.length-1].x) / 2;
+            let yc0 = (points[0].y + points[points.length-1].y) / 2;
+            ctx.moveTo(xc0, yc0);
+            for (let i = 0; i < points.length; i++) {
+                let p1 = points[i], p2 = points[(i + 1) % points.length];
+                ctx.quadraticCurveTo(p1.x, p1.y, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+            }
+            if(isClosed) ctx.closePath();
+            ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+        }
+
+        function getSplinePoints(points, resolution = 25) {
+            let path = [];
+            let p0 = points[0], pLast = points[points.length-1];
+            let xc0 = (p0.x + pLast.x) / 2, yc0 = (p0.y + pLast.y) / 2;
+            let currentPt = new Vec2(xc0, yc0);
+            for (let i = 0; i < points.length; i++) {
+                let p1 = points[i], p2 = points[(i + 1) % points.length];
+                let endX = (p1.x + p2.x) / 2, endY = (p1.y + p2.y) / 2;
+                for(let t = 0; t <= 1; t += 1/resolution) {
+                    let a = Math.pow(1-t, 2), b = 2*(1-t)*t, c = Math.pow(t, 2);
+                    path.push(new Vec2(a*currentPt.x + b*p1.x + c*endX, a*currentPt.y + b*p1.y + c*endY));
+                }
+                currentPt = new Vec2(endX, endY);
+            }
+            return path;
+        }
+
+        const TRACK_DATA = {
+            'monaco': {
+                width: 320, bg: '#3a4a3a', track: '#282828', // Breiter gemacht
+                points: [{x:1000,y:1000}, {x:2500,y:1000}, {x:3500,y:1500}, {x:2500,y:2000}, {x:3500,y:2500}, {x:4000,y:1500}, {x:4800,y:1500}, {x:4800,y:4000}, {x:3500,y:4500}, {x:2500,y:3500}, {x:1500,y:4500}, {x:800,y:3000}],
+                drawDecor: (ctx, size) => {
+                    ctx.fillStyle = '#0f5e9c'; ctx.fillRect(3500, 1500, 2500, 4500);
+                    for(let i=0; i<50; i++) {
+                        let x = 3800 + Math.random()*2000, y = 1800 + Math.random()*4000;
+                        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.random()*Math.PI);
+                        ctx.fillStyle='#fff'; ctx.beginPath(); ctx.moveTo(0,-40); ctx.lineTo(15,30); ctx.lineTo(-15,30); ctx.fill();
+                        ctx.fillStyle='#888'; ctx.fillRect(-10, 10, 20, 15); ctx.restore();
+                    }
+                },
+                drawBorders: (ctx, pts, w) => {
+                    // Absolute Wand-Markierung (Bande)
+                    ctx.lineWidth = w + 350; ctx.setLineDash([40,40]); ctx.strokeStyle = '#fff'; drawSpline(ctx, pts);
+                    ctx.lineDashOffset = 40; ctx.strokeStyle = '#e62222'; drawSpline(ctx, pts);
+                    
+                    // Offroad & Strecke
+                    ctx.setLineDash([]); ctx.lineWidth = w + 320; ctx.strokeStyle = '#444'; drawSpline(ctx, pts);
+                    ctx.lineWidth = w + 40; ctx.strokeStyle = '#fff'; drawSpline(ctx, pts);
+                    ctx.lineWidth = w + 30; ctx.strokeStyle = '#e62222'; drawSpline(ctx, pts);
+                }
+            },
+            'tokyo': {
+                width: 330, bg: '#030305', track: '#111116',
+                points: [{x:1000,y:1500}, {x:2500,y:1500}, {x:2500,y:1000}, {x:4500,y:1000}, {x:4500,y:2500}, {x:3500,y:2500}, {x:3500,y:3500}, {x:4500,y:3500}, {x:4500,y:4800}, {x:1500,y:4800}, {x:1500,y:3500}, {x:1000,y:3500}],
+                drawDecor: (ctx, size) => {
+                    ctx.strokeStyle = '#1a1a00'; ctx.lineWidth = 4;
+                    for(let i=0; i<size; i+=150) {
+                        ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,size); ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(size,i); ctx.stroke();
+                    }
+                },
+                drawBorders: (ctx, pts, w) => { 
+                    // Bande (Neon Barriere)
+                    ctx.shadowBlur = 30; ctx.shadowColor = '#f0f'; ctx.lineWidth = w + 350; ctx.strokeStyle = '#f0f'; drawSpline(ctx, pts); ctx.shadowBlur = 0;
+                    ctx.lineWidth = w + 320; ctx.strokeStyle = '#111'; drawSpline(ctx, pts);
+                    
+                    // Track Rand
+                    ctx.shadowBlur = 20; ctx.shadowColor = '#00ffff'; ctx.lineWidth = w + 10; ctx.strokeStyle = '#00ffff'; drawSpline(ctx, pts); ctx.shadowBlur = 0;
+                }
+            },
+            'touge': {
+                width: 280, bg: '#1c2419', track: '#2d332d',
+                points: [{x:1000,y:1000}, {x:4500,y:1000}, {x:5000,y:1300}, {x:1500,y:1600}, {x:1000,y:1900}, {x:4500,y:2200}, {x:5000,y:2500}, {x:1500,y:2800}, {x:1000,y:3100}, {x:4500,y:3400}, {x:5000,y:4000}, {x:500,y:2500}],
+                drawDecor: (ctx, size) => {
+                    for(let i=0; i<5000; i++) {
+                        let x = Math.random()*size, y = Math.random()*size;
+                        let r = 10 + Math.random()*25;
+                        ctx.fillStyle = '#0b1c0b'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+                        ctx.fillStyle = '#112b11'; ctx.beginPath(); ctx.arc(x-2, y-2, r*0.7, 0, Math.PI*2); ctx.fill();
+                    }
+                },
+                drawBorders: (ctx, pts, w) => { 
+                    // Leitplanke
+                    ctx.lineWidth = w + 350; ctx.strokeStyle = '#888'; drawSpline(ctx, pts); 
+                    ctx.lineWidth = w + 330; ctx.strokeStyle = '#222'; drawSpline(ctx, pts); 
+                    
+                    // Track Rand
+                    ctx.lineWidth = w + 30; ctx.strokeStyle = '#555'; drawSpline(ctx, pts); 
+                    ctx.lineWidth = w + 10; ctx.strokeStyle = '#777'; drawSpline(ctx, pts); 
+                }
+            }
+        };
+
+        // --- TRACK CLASS ---
+        class Track {
+            constructor(id) {
+                this.size = 6000; this.config = TRACK_DATA[id];
+                this.bgCanvas = document.createElement('canvas'); this.bgCanvas.width = this.bgCanvas.height = this.size;
+                this.bgCtx = this.bgCanvas.getContext('2d', { alpha: false });
+                this.colCanvas = document.createElement('canvas'); this.colCanvas.width = this.colCanvas.height = this.size;
+                this.colCtx = this.colCanvas.getContext('2d', { willReadFrequently: true });
+                this.build();
+            }
+            build() {
+                // Background Visuals
+                this.bgCtx.fillStyle = this.config.bg; this.bgCtx.fillRect(0, 0, this.size, this.size);
+                this.config.drawDecor(this.bgCtx, this.size);
+                this.config.drawBorders(this.bgCtx, this.config.points, this.config.width);
+                this.bgCtx.lineWidth = this.config.width; this.bgCtx.strokeStyle = this.config.track; drawSpline(this.bgCtx, this.config.points);
+                
+                let p0 = this.config.points[0], p1 = this.config.points[1];
+                this.startPos = new Vec2((p0.x + p1.x) / 2, (p0.y + p1.y) / 2);
+                this.startAngle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+                this.checkpoints = [this.startPos, new Vec2(this.config.points[Math.floor(this.config.points.length/2)].x, this.config.points[Math.floor(this.config.points.length/2)].y)];
+                
+                // MULTI-TIER COLLISION MAP
+                this.colCtx.fillStyle = '#000000'; // 0 = Absolute Wall
+                this.colCtx.fillRect(0, 0, this.size, this.size);
+                
+                this.colCtx.lineWidth = this.config.width + 320; 
+                this.colCtx.strokeStyle = '#808080'; // 128 = Offroad
+                drawSpline(this.colCtx, this.config.points);
+
+                this.colCtx.lineWidth = this.config.width; 
+                this.colCtx.strokeStyle = '#ffffff'; // 255 = On Track
+                drawSpline(this.colCtx, this.config.points);
+
+                const imgData = this.colCtx.getImageData(0, 0, this.size, this.size).data;
+                this.terrainData = new Uint8Array(this.size * this.size);
+                for (let i = 0; i < this.size * this.size; i++) {
+                    let r = imgData[i * 4];
+                    if (r > 200) this.terrainData[i] = 2; // Track
+                    else if (r > 100) this.terrainData[i] = 1; // Off-road
+                    else this.terrainData[i] = 0; // Wall
+                }
+
+                // AI Path
+                this.botPath = getSplinePoints(this.config.points, 25);
+            }
+            getTerrain(x, y) {
+                let ix = Math.floor(x), iy = Math.floor(y);
+                if (ix < 0 || ix >= this.size || iy < 0 || iy >= this.size) return 0;
+                return this.terrainData[iy * this.size + ix];
+            }
+        }
+
+        // --- CAR CLASS ---
+        class Car {
+            constructor(track, startOffset = {x:0, y:0}, color = '#ff0033') {
+                this.track = track; this.color = color;
+                this.pos = new Vec2(track.startPos.x + startOffset.x, track.startPos.y + startOffset.y);
+                this.vel = new Vec2(0, 0); this.angle = track.startAngle;
+                this.w = 26; this.l = 55;
+                
+                this.gear = 1;
+                // ÜBERARBEITETES SCHALTSYSTEM: 
+                // 1. Gang: Schneller Start (0.8), wenig Max Speed (20)
+                // 5. Gang: Langsame Beschleunigung (0.15), viel Max Speed (85)
+                this.gearRatios = [0, 20, 35, 50, 65, 85]; 
+                this.gearAccels  = [0, 0.8, 0.5, 0.35, 0.25, 0.15]; 
+                
+                this.brakePower = 1.2; 
+                this.turnSpeed = 0.06; // WIEDER 30% SCHNELLERES LENKEN
+                this.driftScore = 0;
+            }
+
+            gearUp() { if(this.gear < 5) { this.gear++; this.flashGear(); } }
+            gearDown() { if(this.gear > 1) { this.gear--; this.flashGear(); } }
+            flashGear() {
+                let box = document.getElementById('gearDisplay'); if(!box) return;
+                box.style.transform = 'scale(1.3)'; box.style.background = 'rgba(255,0,85,0.5)';
+                setTimeout(() => { box.style.transform = 'scale(1)'; box.style.background = 'rgba(255,0,85,0.1)'; }, 100);
+            }
+
+            update(keys) {
+                const gas = keys['KeyW'] || keys['ArrowUp'];
+                const braking = keys['KeyS'] || keys['ArrowDown'];
+                const handbrake = keys['Space'];
+
+                let sn = Math.sin(this.angle), cs = Math.cos(this.angle);
+                let vForward = this.vel.x * cs + this.vel.y * sn;
+                let vLateral = -this.vel.x * sn + this.vel.y * cs;
+
+                let maxS = this.gearRatios[this.gear];
+                let currentAccel = this.gearAccels[this.gear];
+
+                // KORREKTE BESCHLEUNIGUNG OHNE SPEED-VERLUST IN HOHEN GÄNGEN
+                if(gas) {
+                    if (vForward < maxS) vForward += currentAccel;
+                } else if (!braking) {
+                    vForward *= 0.99; // Leichtes Ausrollen wenn kein Gas gegeben wird
+                }
+                
+                if(braking) {
+                    if(vForward > 0.5) vForward -= this.brakePower;
+                    else vForward = Math.max(vForward - 0.15, -10); 
+                }
+
+                let steer = 0;
+                if(keys['KeyA'] || keys['ArrowLeft']) steer = -1;
+                if(keys['KeyD'] || keys['ArrowRight']) steer = 1;
+                
+                if(Math.abs(vForward) > 0.5) {
+                    let dir = vForward > 0 ? 1 : -1;
+                    let speedFactor = Math.abs(vForward) / 30;
+                    let turnFactor = this.turnSpeed * (1.0 / (speedFactor + 0.6));
+                    this.angle += steer * turnFactor * dir;
+                }
+
+                let grip = handbrake ? 0.99 : 0.82; 
+                vLateral *= grip;
+                if(handbrake) { this.angle += steer * 0.035; vForward *= 0.98; } 
+
+                if(Math.abs(vLateral) > 5) {
+                    this.driftScore += Math.abs(vLateral) * 1.5;
+                    if(Math.random() > 0.3) game.addSkidmark(this.pos, this.angle, sn, cs);
+                }
+
+                // TERRAIN LOGIK
+                let terrain = this.track.getTerrain(this.pos.x, this.pos.y);
+                
+                if(terrain === 1) {
+                    // OFFROAD: Gras / Schotter
+                    this.driftScore = 0;
+                    vForward *= 0.95; // Weniger Drag = Schneller
+                    vLateral *= 0.85; 
+                    
+                    // 50% Schneller: 18 km/h max Offroad
+                    if(vForward > 18) vForward *= 0.92; // Weiches Abbremsen auf 18
+                    if(vForward < -6) vForward = -6;
+                }
+
+                this.vel.x = vForward * cs - vLateral * sn;
+                this.vel.y = vForward * sn + vLateral * cs;
+                
+                let nextX = this.pos.x + this.vel.x;
+                let nextY = this.pos.y + this.vel.y;
+
+                // ABSOLUTE WAND KONTROLLE
+                if (this.track.getTerrain(nextX, nextY) === 0) {
+                    // Abprallen an der Bande
+                    this.driftScore = 0;
+                    vForward *= -0.5; // Bounce
+                    nextX = this.pos.x; nextY = this.pos.y;
+                }
+
+                this.pos.x = nextX; this.pos.y = nextY;
+                return { vForward, vLateral, braking: braking || handbrake };
+            }
+
+            draw(ctx, braking) {
+                ctx.save(); ctx.translate(this.pos.x, this.pos.y); ctx.rotate(this.angle);
+                ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-this.l/2+5, -this.w/2+5, this.l, this.w);
+                ctx.fillStyle = this.color; ctx.fillRect(-this.l/2, -this.w/2, this.l, this.w);
+                ctx.fillStyle = '#111'; ctx.fillRect(-this.l/2, -5, this.l, 10); 
+                ctx.fillStyle = '#0ff'; ctx.fillRect(-5, -this.w/2+2, 18, this.w-4); 
+                ctx.fillStyle = braking ? '#fff' : '#800';
+                if(braking) { ctx.shadowBlur = 20; ctx.shadowColor = '#f00'; }
+                ctx.fillRect(-this.l/2, -this.w/2, 4, 8); ctx.fillRect(-this.l/2, this.w/2-8, 4, 8);
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#fff'; ctx.fillRect(this.l/2-4, -this.w/2+2, 4, 6); ctx.fillRect(this.l/2-4, this.w/2-8, 4, 6);
+                if(this.color === '#ff0033') { 
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                    ctx.beginPath(); ctx.moveTo(this.l/2, -this.w/2); ctx.lineTo(this.l/2+150, -this.w*2.5); ctx.lineTo(this.l/2+150, this.w*2.5); ctx.lineTo(this.l/2, this.w/2); ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        // --- VERBESSERTE KI-BOTS ---
+        class BotCar extends Car {
+            constructor(track, startOffset, color) {
+                super(track, startOffset, color); 
+                this.targetIndex = 0;
+                this.laneOffset = (Math.random() - 0.5) * 120; 
+                this.lookAhead = 6 + Math.floor(Math.random() * 5); 
+                
+                let minDist = Infinity;
+                for(let i=0; i<this.track.botPath.length; i++) {
+                    let d = this.pos.sub(this.track.botPath[i]).mag();
+                    if(d < minDist) { minDist = d; this.targetIndex = i; }
+                }
+            }
+            updateBot() {
+                let path = this.track.botPath;
+                let currentWaypoint = path[this.targetIndex];
+                
+                if (this.pos.sub(currentWaypoint).mag() < 250) {
+                    this.targetIndex = (this.targetIndex + 1) % path.length;
+                }
+
+                let targetPt = path[(this.targetIndex + this.lookAhead) % path.length];
+                let nextWaypoint = path[(this.targetIndex + this.lookAhead + 1) % path.length];
+                
+                let dirVec = nextWaypoint.sub(targetPt).normalize();
+                let normal = new Vec2(-dirVec.y, dirVec.x).mult(this.laneOffset);
+                let actualTarget = targetPt.add(normal);
+
+                let dx = actualTarget.x - this.pos.x, dy = actualTarget.y - this.pos.y;
+                let targetAngle = Math.atan2(dy, dx);
+                let diff = targetAngle - this.angle;
+                
+                while(diff > Math.PI) diff -= Math.PI*2; 
+                while(diff < -Math.PI) diff += Math.PI*2;
+                
+                let brake = Math.abs(diff) > 0.8 || this.track.getTerrain(this.pos.x + dx*0.2, this.pos.y + dy*0.2) !== 2;
+
+                let keys = {'KeyW': !brake, 'KeyS': brake, 'KeyA': diff < -0.1, 'KeyD': diff > 0.1, 'Space': Math.abs(diff) > 1.2};
+                
+                if(this.vel.mag() > this.gearRatios[this.gear]-3 && this.gear < 5) this.gear++;
+                else if(this.vel.mag() < this.gearRatios[this.gear-1] && this.gear > 1) this.gear--;
+
+                return super.update(keys);
+            }
+        }
+
+        // --- GAME CONTROLLER ---
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas'); this.ctx = this.canvas.getContext('2d', { alpha: false });
+                this.minimapCanvas = document.getElementById('minimap'); this.mmCtx = this.minimapCanvas.getContext('2d');
+                this.skidCanvas = document.createElement('canvas'); this.keys = {}; this.state = 'menu';
+                this.cameraZoom = 0.8; this.camPos = new Vec2(); this.lap = 1; this.cpPassed = false;
+                window.addEventListener('resize', () => this.resize());
+                window.addEventListener('keydown', e => {
+                    if(e.code === 'KeyP' || e.code === 'Escape') { 
+                        if(this.state === 'playing') this.pauseGame();
+                        else if(this.state === 'paused') this.resumeGame();
+                    }
+                    if(this.state === 'playing') {
+                        if(e.code === 'KeyG') this.car.gearUp(); if(e.code === 'KeyF') this.car.gearDown();
+                        if(e.code === 'KeyR') this.resetCar();
+                        if(e.code === 'KeyC') this.cameraZoom = this.cameraZoom === 0.8 ? 0.4 : 0.8;
+                    }
+                    this.keys[e.code] = true;
+                });
+                window.addEventListener('keyup', e => this.keys[e.code] = false);
+                this.resize();
+            }
+            resize() { this.w = this.canvas.width = window.innerWidth; this.h = this.canvas.height = window.innerHeight; }
+            loadTrack(id) {
+                this.track = new Track(id); this.skidCanvas.width = this.skidCanvas.height = this.track.size;
+                this.skidCtx = this.skidCanvas.getContext('2d'); this.resetCar();
+                this.state = 'playing'; 
+                document.getElementById('menu').style.display = 'none';
+                document.getElementById('hud').style.display = 'flex'; 
+                document.getElementById('help').style.display = 'block';
+                document.getElementById('pause-btn-container').style.display = 'block';
+                document.getElementById('minimap-container').style.display = 'block';
+                if(!this.isRunning) { this.isRunning = true; requestAnimationFrame(() => this.loop()); }
+            }
+            
+            pauseGame() {
+                this.state = 'paused';
+                document.getElementById('pauseMenu').style.display = 'flex';
+            }
+            
+            resumeGame() {
+                this.state = 'playing';
+                document.getElementById('pauseMenu').style.display = 'none';
+                this.keys = {}; 
+            }
+
+            quitToMenu() {
+                this.state = 'menu';
+                document.getElementById('pauseMenu').style.display = 'none';
+                document.getElementById('hud').style.display = 'none';
+                document.getElementById('help').style.display = 'none';
+                document.getElementById('minimap-container').style.display = 'none';
+                document.getElementById('pause-btn-container').style.display = 'none';
+                document.getElementById('menu').style.display = 'flex';
+            }
+
+            resetCar() {
+                this.car = new Car(this.track, {x:0, y:0}, '#ff0033');
+                this.bots = [new BotCar(this.track, {x:-100, y:-50}, '#00ff00'), new BotCar(this.track, {x:-100, y:50}, '#ff00ff'), new BotCar(this.track, {x:-200, y:0}, '#ffff00')];
+                this.camPos = new Vec2(this.car.pos.x, this.car.pos.y); this.skidCtx.clearRect(0,0,this.track.size,this.track.size);
+                this.lap = 1; this.cpPassed = false;
+            }
+            addSkidmark(pos, angle, sn, cs) {
+                this.skidCtx.fillStyle = 'rgba(0,0,0,0.15)'; this.skidCtx.beginPath();
+                this.skidCtx.arc(pos.x - cs*20 + sn*12, pos.y - sn*20 - cs*12, 5, 0, 7);
+                this.skidCtx.arc(pos.x - cs*20 - sn*12, pos.y - sn*20 + cs*12, 5, 0, 7); this.skidCtx.fill();
+            }
+
+            drawMinimap() {
+                this.mmCtx.clearRect(0, 0, 200, 200);
+                this.mmCtx.save();
+                let scale = 200 / this.track.size;
+                this.mmCtx.scale(scale, scale);
+
+                // Zeichne Strecke auf Minimap
+                this.mmCtx.lineWidth = this.track.config.width;
+                this.mmCtx.strokeStyle = '#555';
+                drawSpline(this.mmCtx, this.track.config.points);
+
+                // Zeichne Spieler Position
+                this.mmCtx.fillStyle = '#0ff';
+                this.mmCtx.beginPath();
+                this.mmCtx.arc(this.car.pos.x, this.car.pos.y, 80, 0, Math.PI*2);
+                this.mmCtx.fill();
+
+                this.mmCtx.restore();
+            }
+
+            loop() {
+                if(this.state === 'playing') {
+                    const stats = this.car.update(this.keys);
+                    let botStats = this.bots.map(bot => bot.updateBot());
+                    
+                    if(this.car.pos.sub(this.track.checkpoints[1]).mag() < 600) this.cpPassed = true;
+                    if(this.cpPassed && this.car.pos.sub(this.track.checkpoints[0]).mag() < 400) {
+                        this.lap++; this.cpPassed = false; document.getElementById('lapDisplay').innerText = `LAP ${this.lap}`;
+                    }
+                    
+                    this.camPos = this.camPos.lerp(this.car.pos.add(this.car.vel.mult(15)), 0.1);
+                    
+                    this.ctx.fillStyle = '#000'; this.ctx.fillRect(0,0,this.w,this.h);
+                    this.ctx.save(); this.ctx.scale(this.cameraZoom, this.cameraZoom);
+                    this.ctx.translate(-this.camPos.x + (this.w/2)/this.cameraZoom, -this.camPos.y + (this.h/2)/this.cameraZoom);
+                    this.ctx.drawImage(this.track.bgCanvas, 0, 0); this.ctx.drawImage(this.skidCanvas, 0, 0);
+                    
+                    this.bots.forEach((bot, i) => bot.draw(this.ctx, botStats[i].braking));
+                    this.car.draw(this.ctx, stats.braking); 
+                    this.ctx.restore();
+                    
+                    this.drawMinimap();
+
+                    document.getElementById('speedDisplay').innerText = Math.abs(Math.round(stats.vForward * 4));
+                    document.getElementById('driftScore').innerText = `DRIFT: ${Math.floor(this.car.driftScore)}`;
+                    document.getElementById('gearDisplay').innerText = stats.vForward < -0.5 ? "R" : this.car.gear;
+                }
+                requestAnimationFrame(() => this.loop());
+            }
+        }
+        const game = new Game();
+    </script>
+</body>
+</html>

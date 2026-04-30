@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Neon Survivor: Custom Edition</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Segoe UI', sans-serif; }
+        canvas { display: block; cursor: crosshair; }
+        
+        #ui {
+            position: absolute; top: 20px; left: 20px; color: #fff;
+            background: rgba(0, 0, 0, 0.9); padding: 25px; border-radius: 15px;
+            pointer-events: none; border: 2px solid #00d4ff; font-size: 18px;
+            box-shadow: 0 0 25px rgba(0, 212, 255, 0.3); z-index: 10;
+        }
+        .stats-label { color: #aaa; font-size: 14px; text-transform: uppercase; }
+        .stats-val { color: #00d4ff; font-weight: bold; font-size: 22px; text-shadow: 0 0 10px #00d4ff; }
+        #ult-msg { color: #ffaa00; font-weight: bold; display: none; }
+        #reload-msg { color: #ff0055; font-weight: bold; animation: blink 0.5s infinite; display: none; }
+
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        
+        #menu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #1a2a6c, #050505);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; z-index: 100;
+        }
+        button { padding: 15px 40px; font-size: 20px; cursor: pointer; border-radius: 50px; border: none; background: #00ff88; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="ui" style="display:none;">
+    <span class="stats-label">Health</span><br>
+    <span id="hp" class="stats-val">100</span>%<br><br>
+    
+    <span class="stats-label">Ammunition</span><br>
+    <span id="ammo" class="stats-val">40</span> / 40 <span id="reload-msg">RELOADING...</span><br><br>
+    
+    <span class="stats-label">Ultimate (Kills)</span><br>
+    <span id="ult-count" class="stats-val">0</span> / 50 <span id="ult-msg">READY [Q]</span><br><br>
+    
+    <span class="stats-label">Score</span><br>
+    <span id="score" class="stats-val">0</span>
+</div>
+
+<div id="menu">
+    <h1>NEON SURVIVOR</h1>
+    <p><b>WASD:</b> Laufen | <b>R-KLICK:</b> Granate | <b>Q:</b> Ultimate (bei 50 Kills)</p>
+    <button onclick="startGame()">START</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // CONFIG
+    const WORLD_SIZE = 9000;
+    let gameActive = false;
+    let score = 0, ammo = 40, zombiesKilled = 0;
+    let isReloading = false;
+
+    const player = { x: 4500, y: 4500, r: 15, hp: 100, angle: 0, inCar: null, speed: 5.5, lastShot: 0 };
+    const camera = { x: 4500, y: 4500 };
+    const keys = {};
+    const world = { buildings: [], roads: [], enemies: [], bullets: [], explosions: [], cars: [], grenades: [] };
+
+    function startGame() {
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('ui').style.display = 'block';
+        initWorld();
+        gameActive = true;
+        requestAnimationFrame(mainLoop);
+    }
+
+    function initWorld() {
+        // Straßen generieren
+        for(let i=1300; i<WORLD_SIZE; i+=1300) {
+            world.roads.push({x1: i, y1: 0, x2: i, y2: WORLD_SIZE, w: 160});
+            world.roads.push({x1: 0, y1: i, x2: WORLD_SIZE, y2: i, w: 160});
+        }
+        // Gebäude generieren
+        for(let i=0; i<100; i++) {
+            let w = 200 + Math.random()*300, h = 200 + Math.random()*300;
+            world.buildings.push({x: Math.random()*(WORLD_SIZE-w), y: Math.random()*(WORLD_SIZE-h), w, h});
+        }
+        // Autos generieren
+        for(let i=0; i<20; i++) {
+            world.cars.push({x: Math.random()*WORLD_SIZE, y: Math.random()*WORLD_SIZE, angle: Math.random()*6, speed: 0, maxSpeed: 12});
+        }
+    }
+
+    function checkCollision(x, y, r) {
+        return world.buildings.some(b => x+r > b.x && x-r < b.x+b.w && y+r > b.y && y-r < b.y+b.h);
+    }
+
+    window.onkeydown = (e) => { 
+        keys[e.code] = true; 
+        if(e.code === 'KeyR') reload(); 
+        if(e.code === 'KeyE') toggleCar();
+        if(e.code === 'KeyQ' && zombiesKilled >= 50) activateUltimate();
+    };
+    window.onkeyup = (e) => keys[e.code] = false;
+    
+    let mouseX=0, mouseY=0, mouseLeft=false;
+    window.onmousemove = (e) => { mouseX = e.clientX; mouseY = e.clientY; };
+    window.onmousedown = (e) => { 
+        if(e.button===0) mouseLeft=true; 
+        if(e.button===2) throwGrenade(mouseX - canvas.width/2 + camera.x, mouseY - canvas.height/2 + camera.y); 
+    };
+    window.onmouseup = (e) => { if(e.button===0) mouseLeft=false; };
+    window.oncontextmenu = (e) => e.preventDefault();
+
+    function reload() {
+        if(isReloading || ammo === 40) return;
+        isReloading = true;
+        document.getElementById('reload-msg').style.display = 'inline';
+        setTimeout(() => { ammo = 40; isReloading = false; document.getElementById('reload-msg').style.display = 'none'; }, 1500);
+    }
+
+    function toggleCar() {
+        if(player.inCar) { player.x += 100; player.inCar = null; }
+        else {
+            let c = world.cars.find(car => Math.hypot(car.x-player.x, car.y-player.y) < 120);
+            if(c) player.inCar = c;
+        }
+    }
+
+    // --- FUNKTION 3: GRANATE WERFEN ---
+    function throwGrenade(tX, tY) {
+        if(player.inCar) return;
+        let angle = Math.atan2(tY - player.y, tX - player.x);
+        world.grenades.push({
+            x: player.x, y: player.y,
+            vx: Math.cos(angle) * 10, vy: Math.sin(angle) * 10,
+            targetX: tX, targetY: tY,
+            timer: 60 
+        });
+    }
+
+    // --- FUNKTION 4: ULTIMATE ATTACKE ---
+    function activateUltimate() {
+        zombiesKilled = 0;
+        document.getElementById('ult-msg').style.display = 'none';
+        for(let a=0; a < Math.PI*2; a += 0.2) {
+            world.bullets.push({x: player.x, y: player.y, vx: Math.cos(a)*15, vy: Math.sin(a)*15});
+        }
+    }
+
+    function update() {
+        // --- FUNKTION 1: DIAGONALES LAUFEN FIXEN ---
+        if(!player.inCar) {
+            let dx = 0, dy = 0;
+            if(keys['KeyW']) dy -= 1;
+            if(keys['KeyS']) dy += 1;
+            if(keys['KeyA']) dx -= 1;
+            if(keys['KeyD']) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                let length = Math.hypot(dx, dy);
+                dx /= length;
+                dy /= length;
+                let nextX = player.x + dx * player.speed;
+                let nextY = player.y + dy * player.speed;
+                if(!checkCollision(nextX, player.y, player.r)) player.x = nextX;
+                if(!checkCollision(player.x, nextY, player.r)) player.y = nextY;
+            }
+            player.angle = Math.atan2(mouseY - canvas.height/2, mouseX - canvas.width/2);
+        } else {
+            // Auto-Physik
+            let c = player.inCar;
+            if(keys['KeyW']) c.speed = Math.min(c.speed + 0.2, c.maxSpeed);
+            else if(keys['KeyS']) c.speed = Math.max(c.speed - 0.3, -4);
+            else c.speed *= 0.98;
+            if(keys['KeyA']) c.angle -= 0.05;
+            if(keys['KeyD']) c.angle += 0.05;
+            c.x += Math.cos(c.angle) * c.speed;
+            c.y += Math.sin(c.angle) * c.speed;
+            player.x = c.x; player.y = c.y;
+        }
+
+        if(mouseLeft && !isReloading && Date.now() - player.lastShot > 150) {
+            world.bullets.push({x: player.x, y: player.y, vx: Math.cos(player.angle)*20, vy: Math.sin(player.angle)*20});
+            ammo--; player.lastShot = Date.now();
+            if(ammo <= 0) reload();
+        }
+
+        // Granaden-Update
+        world.grenades.forEach((g, i) => {
+            g.x += g.vx; g.y += g.vy; g.timer--;
+            if(g.timer <= 0) {
+                world.explosions.push({x: g.x, y: g.y, r: 0});
+                world.grenades.splice(i,1);
+            }
+        });
+
+        // --- FUNKTION 5: ZOMBIES KOLLISION GEBÄUDE ---
+        if(world.enemies.length < 50) {
+            let a = Math.random()*6.28;
+            world.enemies.push({x: player.x + Math.cos(a)*1000, y: player.y + Math.sin(a)*1000, hp: 100});
+        }
+
+        world.enemies.forEach((en, i) => {
+            let angle = Math.atan2(player.y - en.y, player.x - en.x);
+            let vx = Math.cos(angle) * 2.5;
+            let vy = Math.sin(angle) * 2.5;
+            
+            let nextX = en.x + vx;
+            let nextY = en.y + vy;
+
+            // Check Gebäude-Kollision
+            if(!checkCollision(nextX, en.y, 15)) en.x = nextX;
+            if(!checkCollision(en.x, nextY, 15)) en.y = nextY;
+
+            // --- FUNKTION 2: AUTO TÖTET BEI 90% SPEED ---
+            if(player.inCar) {
+                let dist = Math.hypot(en.x - player.inCar.x, en.y - player.inCar.y);
+                if(dist < 60) {
+                    if(Math.abs(player.inCar.speed) >= player.inCar.maxSpeed * 0.9) {
+                        en.hp = 0; // Splat!
+                    } else {
+                        // Wegschieben
+                        en.x -= Math.cos(angle) * 10;
+                        en.y -= Math.sin(angle) * 10;
+                    }
+                }
+            } else if(Math.hypot(en.x - player.x, en.y - player.y) < 30) {
+                player.hp -= 0.5;
+            }
+
+            if(en.hp <= 0) {
+                world.enemies.splice(i, 1);
+                score += 10;
+                zombiesKilled++; // Ultimate Zähler
+            }
+        });
+
+        // Bullets & Explosions
+        world.bullets.forEach((b, i) => {
+            b.x += b.vx; b.y += b.vy;
+            if(checkCollision(b.x, b.y, 5)) world.bullets.splice(i, 1);
+            world.enemies.forEach(en => {
+                if(Math.hypot(b.x-en.x, b.y-en.y) < 30) { en.hp -= 40; world.bullets.splice(i, 1); }
+            });
+        });
+
+        world.explosions.forEach((ex, i) => {
+            ex.r += 10;
+            world.enemies.forEach(en => { if(Math.hypot(ex.x-en.x, ex.y-en.y) < ex.r) en.hp = 0; });
+            if(ex.r > 150) world.explosions.splice(i, 1);
+        });
+
+        camera.x += (player.x - camera.x) * 0.1;
+        camera.y += (player.y - camera.y) * 0.1;
+
+        // UI Update
+        document.getElementById('hp').innerText = Math.floor(player.hp);
+        document.getElementById('score').innerText = score;
+        document.getElementById('ammo').innerText = ammo;
+        document.getElementById('ult-count').innerText = Math.min(50, zombiesKilled);
+        document.getElementById('ult-msg').style.display = zombiesKilled >= 50 ? 'inline' : 'none';
+        
+        if(player.hp <= 0) location.reload();
+    }
+
+    function draw() {
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.save();
+        ctx.translate(canvas.width/2 - camera.x, canvas.height/2 - camera.y);
+
+        // Straßen
+        ctx.fillStyle = '#1a1a1a';
+        world.roads.forEach(r => ctx.fillRect(r.x1-r.w/2, r.y1-r.w/2, r.x2-r.x1+r.w, r.y2-r.y1+r.w));
+
+        // Gebäude
+        ctx.fillStyle = '#333'; ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 3;
+        world.buildings.forEach(b => { ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeRect(b.x, b.y, b.w, b.h); });
+
+        // Autos
+        world.cars.forEach(c => {
+            ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.angle);
+            ctx.fillStyle = '#ff0055'; ctx.fillRect(-40, -25, 80, 50);
+            ctx.restore();
+        });
+
+        // Zombies
+        ctx.fillStyle = '#00ff88';
+        world.enemies.forEach(en => { ctx.beginPath(); ctx.arc(en.x, en.y, 15, 0, 6.28); ctx.fill(); });
+
+        // Player
+        if(!player.inCar) {
+            ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
+            ctx.fillStyle = '#00d4ff'; ctx.fillRect(-15, -15, 30, 30);
+            ctx.fillStyle = '#fff'; ctx.fillRect(15, 5, 20, 5); // Waffe
+            ctx.restore();
+        }
+
+        // FX
+        ctx.fillStyle = '#ffff00';
+        world.bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, 6.28); ctx.fill(); });
+        ctx.fillStyle = '#ffaa00';
+        world.grenades.forEach(g => { ctx.beginPath(); ctx.arc(g.x, g.y, 6, 0, 6.28); ctx.fill(); });
+        ctx.fillStyle = 'rgba(255, 100, 0, 0.5)';
+        world.explosions.forEach(ex => { ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.r, 0, 6.28); ctx.fill(); });
+
+        ctx.restore();
+    }
+
+    function mainLoop() { if(gameActive) { update(); draw(); requestAnimationFrame(mainLoop); } }
+</script>
+</body>
+</html>

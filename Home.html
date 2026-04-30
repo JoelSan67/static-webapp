@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gytillaz&CO. | Premium Gaming Hub</title>
+    <style>
+        :root {
+            --accent: #00d4ff;
+            --accent-low: rgba(0, 212, 255, 0.2);
+            --bg: #020205;
+            --card-bg: rgba(20, 20, 30, 0.7);
+            --text: #e0e0e0;
+        }
+
+        * { box-sizing: border-box; transition: all 0.3s ease; }
+
+        body {
+            margin: 0;
+            background-color: var(--bg);
+            background-image: 
+                radial-gradient(circle at 20% 30%, #1a2a6c 0%, transparent 40%),
+                radial-gradient(circle at 80% 70%, #b21f1f 0%, transparent 40%);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        /* Nav & Header */
+        header {
+            padding: 40px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .logo {
+            font-size: 1.8rem;
+            font-weight: 900;
+            letter-spacing: 4px;
+            color: #fff;
+            text-transform: uppercase;
+        }
+
+        .logo span { color: var(--accent); text-shadow: 0 0 15px var(--accent); }
+
+        /* Hero Section */
+        .hero {
+            padding: 60px 5%;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .featured-box {
+            background: linear-gradient(135deg, rgba(0,212,255,0.1), rgba(255,0,85,0.1));
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 30px;
+            padding: 50px;
+            display: flex;
+            gap: 40px;
+            align-items: center;
+            margin-bottom: 50px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .featured-content h1 { font-size: 3.5rem; margin: 0; line-height: 1; }
+        .featured-content p { font-size: 1.2rem; color: #aaa; max-width: 600px; margin: 20px 0; }
+
+        /* Game Grid */
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 30px;
+            padding-bottom: 100px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 30px;
+            position: relative;
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card:hover {
+            border-color: var(--accent);
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+
+        .card-icon { font-size: 3rem; margin-bottom: 20px; }
+        .card h3 { font-size: 1.6rem; margin: 10px 0; }
+        .card p { color: #888; line-height: 1.6; flex-grow: 1; }
+
+        /* Buttons */
+        .btn {
+            padding: 12px 25px;
+            border-radius: 12px;
+            text-decoration: none;
+            font-weight: bold;
+            display: inline-block;
+            text-align: center;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #000;
+            box-shadow: 0 0 20px var(--accent-low);
+        }
+
+        .btn-primary:hover {
+            background: #fff;
+            box-shadow: 0 0 30px var(--accent);
+        }
+
+        .btn-outline {
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #fff;
+            margin-top: 20px;
+        }
+
+        .btn-outline:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: #fff;
+        }
+
+        .status {
+            font-size: 0.7rem;
+            padding: 4px 10px;
+            background: #222;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            display: inline-block;
+            color: var(--accent);
+        }
+
+        footer {
+            text-align: center;
+            padding: 40px;
+            border-top: 1px solid rgba(255,255,255,0.05);
+            color: #444;
+            font-size: 0.8rem;
+        }
+
+        /* Animation */
+        @keyframes pulse {
+            0% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        .live-tag {
+            color: #ff0055;
+            font-weight: bold;
+            animation: pulse 1s infinite alternate;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">GYTILLAZ<span>&CO</span></div>
+    <div style="font-size: 0.9rem; color: #666;">Version 2.0.26</div>
+</header>
+
+<main class="hero">
+    <div class="featured-box">
+        <div class="featured-content">
+            <span class="live-tag">● AKTUELL BELIEBT</span>
+            <h1>NEON SURVIVOR</h1>
+            <p>Die ultimative Zombie-Apokalypse im Neon-Gewand. Steig in den Wagen, lade dein Magazin und überlebe die Nacht in Gytillaz City.</p>
+            <a href="Zombie shooter.html" class="btn btn-primary">Jetzt starten</a>
+        </div>
+        <div style="font-size: 10rem; filter: drop-shadow(0 0 20px var(--accent));">🧟‍♂️</div>
+    </div>
+
+    <div class="game-grid">
+        
+        <div class="card">
+            <div class="status">NEU VERÖFFENTLICHT</div>
+            <div class="card-icon">🏎️</div>
+            <h3>Cyber Drift</h3>
+            <p>Spür den Asphalt! Ein minimalistischer Top-Down Racer mit Fokus auf Speed und präzises Handling.</p>
+            <a href="Cyber Drift.html" class="btn btn-outline">Rennen starten</a>
+        </div>
+
+        <div class="card">
+            <div class="status">EXPEDITION</div>
+            <div class="card-icon">🌌</div>
+            <h3>Void Explorer</h3>
+            <p>Tauche ein in die Unendlichkeit. Sammle Energie-Kristalle und weiche den Gefahren des dunklen Voids aus.</p>
+            <a href="Void Explorer.html" class="btn btn-outline">In den Orbit</a>
+        </div>
+
+        <div class="card" style="opacity: 0.6;">
+            <div class="status">IN ARBEIT</div>
+            <div class="card-icon">⚔️</div>
+            <h3>Coming Soon</h3>
+            <p>Unsere Ingenieure arbeiten an einem neuen Multiplayer-Erlebnis. Bleib gespannt auf das nächste Update.</p>
+            <span class="btn btn-outline" style="cursor: not-allowed;">Gesperrt</span>
+        </div>
+
+    </div>
+</main>
+
+<footer>
+    &copy; 2026 Gytillaz & Co. Labs | Alle Systeme laufen im Normalbetrieb.
+</footer>
+
+</body>
+</html>
